@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Turbo Racer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<style>
+html,body{height:100%;margin:0;overflow:hidden;background:#111;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const cv=document.getElementById("c"),x=cv.getContext("2d");
+let W,H,rw,lx;
+function rs(){
+  W=cv.width=innerWidth;H=cv.height=innerHeight;
+  rw=Math.min(W,420);lx=(W-rw)/2;
+}
+rs();addEventListener("resize",rs);
+const R=(a,b)=>a+Math.random()*(b-a);
+const cols=["#e53935","#fdd835","#43a047","#8e24aa","#fb8c00","#00acc1"];
+let lane=1,tx=0,cx=0,cars=[],score=0,speed=6,off=0,state="start",best=0,t=0,flash=0;
+const laneX=i=>lx+rw*(i+.5)/3;
+function reset(){lane=1;cx=laneX(1);cars=[];score=0;speed=6;off=0;t=0;state="play";flash=0}
+function go(d){lane=Math.max(0,Math.min(2,lane+d))}
+cv.addEventListener("pointerdown",e=>{
+  if(state!=="play"){reset();return}
+  go(e.clientX<W/2?-1:1);
+});
+addEventListener("keydown",e=>{
+  if(state!=="play"){if(e.key===" "||e.key==="Enter")reset();return}
+  if(e.key==="ArrowLeft")go(-1);
+  if(e.key==="ArrowRight")go(1);
+});
+function rr(a,b,w,h,r){
+  x.beginPath();x.moveTo(a+r,b);x.lineTo(a+w-r,b);x.quadraticCurveTo(a+w,b,a+w,b+r);
+  x.lineTo(a+w,b+h-r);x.quadraticCurveTo(a+w,b+h,a+w-r,b+h);x.lineTo(a+r,b+h);
+  x.quadraticCurveTo(a,b+h,a,b+h-r);x.lineTo(a,b+r);x.quadraticCurveTo(a,b,a+r,b);x.closePath();
+}
+function car(a,b,w,h,c,me){
+  x.save();x.translate(a,b);
+  x.fillStyle="#0006";x.fillRect(-w/2+4,-h/2+6,w,h);
+  x.fillStyle=c;rr(-w/2,-h/2,w,h,10);x.fill();
+  x.fillStyle="#9fe8ff";x.fillRect(-w/2+6,me?-h/2+14:h/2-34,w-12,20);
+  x.fillStyle="#111";
+  x.fillRect(-w/2-4,-h/2+10,6,20);x.fillRect(w/2-2,-h/2+10,6,20);
+  x.fillRect(-w/2-4,h/2-30,6,20);x.fillRect(w/2-2,h/2-30,6,20);
+  if(me){x.fillStyle="#fff7a8";x.fillRect(-w/2+4,-h/2,8,5);x.fillRect(w/2-12,-h/2,8,5)}
+  x.restore();
+}
+function txt(s,a,b,size,col){x.fillStyle=col||"#fff";x.font="800 "+size+"px system-ui,sans-serif";x.textAlign="center";x.fillText(s,a,b)}
+function loop(){
+  x.fillStyle="#2e7d32";x.fillRect(0,0,W,H);
+  x.fillStyle="#37393d";x.fillRect(lx,0,rw,H);
+  x.fillStyle="#fff";x.fillRect(lx-4,0,4,H);x.fillRect(lx+rw,0,4,H);
+  if(state==="play"){t++;off=(off+speed)%80;speed=Math.min(6+score/120,18);score+=speed/60;
+    if(t%Math.max(28,70-Math.floor(speed*2.5))===0){
+      const l=Math.floor(Math.random()*3);
+      cars.push({l,y:-100,c:cols[Math.floor(Math.random()*cols.length)],v:speed*R(.35,.6)});
+    }
+  }
+  x.fillStyle="#ffffffaa";
+  for(let i=1;i<3;i++)for(let y=-80;y<H+80;y+=80)x.fillRect(lx+rw*i/3-3,y+off,6,40);
+  cx+=(laneX(lane)-cx)*.25;
+  const py=H-130,cw=rw/3*.5,ch=cw*1.9;
+  cars.forEach(o=>{
+    if(state==="play")o.y+=speed-o.v;
+    car(laneX(o.l),o.y,cw,ch,o.c,false);
+    if(state==="play"&&Math.abs(laneX(o.l)-cx)<cw*.9&&Math.abs(o.y-py)<ch*.9){state="over";best=Math.max(best,Math.floor(score));flash=12;if(navigator.vibrate)navigator.vibrate(200)}
+  });
+  cars=cars.filter(o=>o.y<H+120);
+  if(state!=="start")car(cx,py,cw,ch,"#2979ff",true);
+  if(flash>0){x.fillStyle="rgba(255,255,255,"+flash/15+")";x.fillRect(0,0,W,H);flash--}
+  if(state!=="start"){
+    txt("Score: "+Math.floor(score),W/2,40,24);
+    txt(Math.floor(speed*12)+" km/h",W/2,68,16,"#ffe27a");
+  }
+  if(state==="start"){
+    x.fillStyle="#000a";x.fillRect(0,0,W,H);
+    txt("🏎️ Turbo Racer",W/2,H/2-60,38,"#ffe27a");
+    txt("Screen ke left ya right side tap karo",W/2,H/2-10,17);
+    txt("Gaadiyon se bacho, speed badhti jayegi",W/2,H/2+18,17);
+    txt("Shuru karne ke liye tap karo",W/2,H/2+75,20,"#7CFC9A");
+  }
+  if(state==="over"){
+    x.fillStyle="#000a";x.fillRect(0,0,W,H);
+    txt("Crash! 💥",W/2,H/2-50,40,"#ff6b6b");
+    txt("Score: "+Math.floor(score)+"   Best: "+best,W/2,H/2,22);
+    txt("Dobara khelne ke liye tap karo",W/2,H/2+50,18,"#7CFC9A");
+  }
+  requestAnimationFrame(loop);
+}
+cx=laneX(1);loop();
+</script>
+</body>
+</html>
