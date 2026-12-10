@@ -14,26 +14,70 @@ canvas{display:block;width:100%;height:100%}
 <script>
 const cv=document.getElementById("c"),x=cv.getContext("2d");
 let W,H,rw,lx;
-function rs(){
-  W=cv.width=innerWidth;H=cv.height=innerHeight;
-  rw=Math.min(W,420);lx=(W-rw)/2;
-}
+function rs(){W=cv.width=innerWidth;H=cv.height=innerHeight;rw=Math.min(W,420);lx=(W-rw)/2}
 rs();addEventListener("resize",rs);
 const R=(a,b)=>a+Math.random()*(b-a);
+
+/* ---------- SAVE (phone mein yaad rakhna) ---------- */
+function ld(k,d){try{const v=localStorage.getItem(k);return v===null?d:Number(v)}catch(e){return d}}
+function sv(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+
+/* ---------- SOUND ---------- */
+let ac=null,muted=ld("tr_mute",0)===1;
+function beep(f,d,type,vol){
+  if(muted||!ac)return;
+  try{
+    const o=ac.createOscillator(),g=ac.createGain();
+    o.type=type||"sine";o.frequency.value=f;g.gain.value=vol||.12;
+    o.connect(g);g.connect(ac.destination);o.start();
+    g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.stop(ac.currentTime+d);
+  }catch(e){}
+}
+const sCoin=()=>{beep(880,.1,"square",.08);setTimeout(()=>beep(1320,.12,"square",.08),70)};
+const sPower=()=>{beep(520,.12);setTimeout(()=>beep(780,.12),90);setTimeout(()=>beep(1040,.18),180)};
+const sCrash=()=>beep(90,.5,"sawtooth",.25);
+const sShield=()=>beep(300,.25,"triangle",.2);
+
+/* ---------- GAADIYAN ---------- */
+const myCols=["#2979ff","#e53935","#43a047","#ab47bc"];
+const names=["Neeli","Laal","Hari","Jamuni"];
+let myCar=Math.min(3,Math.max(0,ld("tr_car",0)));
 const cols=["#e53935","#fdd835","#43a047","#8e24aa","#fb8c00","#00acc1"];
-let lane=1,tx=0,cx=0,cars=[],score=0,speed=6,off=0,state="start",best=0,t=0,flash=0;
+
+/* ---------- GAME STATE ---------- */
+let lane=1,cx=0,cars=[],picks=[],score=0,speed=6,off=0,state="start",t=0,flash=0;
+let coins=0,best=ld("tr_best",0),totalCoins=ld("tr_coins",0),shield=0,slow=0,newBest=false;
 const laneX=i=>lx+rw*(i+.5)/3;
-function reset(){lane=1;cx=laneX(1);cars=[];score=0;speed=6;off=0;t=0;state="play";flash=0}
+function reset(){lane=1;cx=laneX(1);cars=[];picks=[];score=0;speed=6;off=0;t=0;coins=0;shield=0;slow=0;newBest=false;state="play";flash=0}
 function go(d){lane=Math.max(0,Math.min(2,lane+d))}
+
+/* ---------- TOUCH ---------- */
+const startBtn=()=>({a:W/2-110,b:H/2+100,w:220,h:56});
 cv.addEventListener("pointerdown",e=>{
-  if(state!=="play"){reset();return}
-  go(e.clientX<W/2?-1:1);
+  try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)()}catch(err){}
+  const px=e.clientX,py=e.clientY;
+  if(px>W-64&&py<64){muted=!muted;sv("tr_mute",muted?1:0);beep(600,.1);return}
+  if(state==="start"){
+    const sw=rw/4;
+    for(let i=0;i<4;i++){
+      const ax=lx+sw*(i+.5),ay=H/2-10;
+      if(Math.abs(px-ax)<sw/2&&Math.abs(py-ay)<70){myCar=i;sv("tr_car",i);beep(500+i*120,.08);return}
+    }
+    const s=startBtn();
+    if(px>s.a&&px<s.a+s.w&&py>s.b&&py<s.b+s.h){reset();beep(700,.15)}
+    return;
+  }
+  if(state==="over"){state="start";return}
+  go(px<W/2?-1:1);
 });
 addEventListener("keydown",e=>{
-  if(state!=="play"){if(e.key===" "||e.key==="Enter")reset();return}
+  if(state==="start"&&(e.key===" "||e.key==="Enter")){reset();return}
+  if(state==="over"){state="start";return}
   if(e.key==="ArrowLeft")go(-1);
   if(e.key==="ArrowRight")go(1);
 });
+
+/* ---------- DRAWING ---------- */
 function rr(a,b,w,h,r){
   x.beginPath();x.moveTo(a+r,b);x.lineTo(a+w-r,b);x.quadraticCurveTo(a+w,b,a+w,b+r);
   x.lineTo(a+w,b+h-r);x.quadraticCurveTo(a+w,b+h,a+w-r,b+h);x.lineTo(a+r,b+h);
@@ -50,45 +94,121 @@ function car(a,b,w,h,c,me){
   if(me){x.fillStyle="#fff7a8";x.fillRect(-w/2+4,-h/2,8,5);x.fillRect(w/2-12,-h/2,8,5)}
   x.restore();
 }
-function txt(s,a,b,size,col){x.fillStyle=col||"#fff";x.font="800 "+size+"px system-ui,sans-serif";x.textAlign="center";x.fillText(s,a,b)}
+function txt(s,a,b,size,col,al){x.fillStyle=col||"#fff";x.font="800 "+size+"px system-ui,sans-serif";x.textAlign=al||"center";x.textBaseline="alphabetic";x.fillText(s,a,b)}
+function emo(s,a,b,size){x.font=size+"px serif";x.textAlign="center";x.textBaseline="middle";x.fillStyle="#fff";x.fillText(s,a,b)}
+
+/* ---------- LOOP ---------- */
 function loop(){
   x.fillStyle="#2e7d32";x.fillRect(0,0,W,H);
   x.fillStyle="#37393d";x.fillRect(lx,0,rw,H);
   x.fillStyle="#fff";x.fillRect(lx-4,0,4,H);x.fillRect(lx+rw,0,4,H);
-  if(state==="play"){t++;off=(off+speed)%80;speed=Math.min(6+score/120,18);score+=speed/60;
-    if(t%Math.max(28,70-Math.floor(speed*2.5))===0){
+  const cw=rw/3*.5,ch=cw*1.9,py=H-130;
+  if(state==="play"){
+    t++;
+    const base=Math.min(6+score/120,18);
+    speed=base*(slow>0?.6:1);
+    off=(off+speed)%80;score+=speed/60;
+    if(shield>0)shield--;
+    if(slow>0)slow--;
+    if(t%Math.max(28,70-Math.floor(base*2.5))===0){
       const l=Math.floor(Math.random()*3);
-      cars.push({l,y:-100,c:cols[Math.floor(Math.random()*cols.length)],v:speed*R(.35,.6)});
+      cars.push({l,y:-100,c:cols[Math.floor(Math.random()*cols.length)],v:base*R(.35,.6)});
+    }
+    if(t%55===0){
+      const l=Math.floor(Math.random()*3);
+      if(!cars.some(o=>o.l===l&&o.y<200)){
+        const r=Math.random();
+        picks.push({l,y:-50,k:r<.78?"coin":r<.89?"shield":"slow"});
+      }
     }
   }
   x.fillStyle="#ffffffaa";
   for(let i=1;i<3;i++)for(let y=-80;y<H+80;y+=80)x.fillRect(lx+rw*i/3-3,y+off,6,40);
   cx+=(laneX(lane)-cx)*.25;
-  const py=H-130,cw=rw/3*.5,ch=cw*1.9;
+
+  /* power-ups aur coins */
+  picks.forEach(p=>{
+    if(state==="play")p.y+=speed;
+    emo(p.k==="coin"?"🪙":p.k==="shield"?"🛡️":"🐢",laneX(p.l),p.y,36);
+  });
+  if(state==="play"){
+    picks=picks.filter(p=>{
+      if(Math.abs(laneX(p.l)-cx)<cw&&Math.abs(p.y-py)<ch*.7){
+        if(p.k==="coin"){coins++;totalCoins++;score+=5;sCoin()}
+        else if(p.k==="shield"){shield=420;sPower()}
+        else{slow=360;sPower()}
+        return false;
+      }
+      return p.y<H+60;
+    });
+  }
+
+  /* dushman gaadiyan */
   cars.forEach(o=>{
     if(state==="play")o.y+=speed-o.v;
     car(laneX(o.l),o.y,cw,ch,o.c,false);
-    if(state==="play"&&Math.abs(laneX(o.l)-cx)<cw*.9&&Math.abs(o.y-py)<ch*.9){state="over";best=Math.max(best,Math.floor(score));flash=12;if(navigator.vibrate)navigator.vibrate(200)}
   });
-  cars=cars.filter(o=>o.y<H+120);
-  if(state!=="start")car(cx,py,cw,ch,"#2979ff",true);
-  if(flash>0){x.fillStyle="rgba(255,255,255,"+flash/15+")";x.fillRect(0,0,W,H);flash--}
+  if(state==="play"){
+    cars=cars.filter(o=>{
+      if(Math.abs(laneX(o.l)-cx)<cw*.9&&Math.abs(o.y-py)<ch*.9){
+        if(shield>0){shield=0;sShield();flash=6;return false}
+        state="over";sCrash();flash=12;
+        if(navigator.vibrate)navigator.vibrate(200);
+        const sc=Math.floor(score);
+        if(sc>best){best=sc;newBest=true;sv("tr_best",best)}
+        sv("tr_coins",totalCoins);
+      }
+      return o.y<H+120;
+    });
+  }
+
   if(state!=="start"){
-    txt("Score: "+Math.floor(score),W/2,40,24);
-    txt(Math.floor(speed*12)+" km/h",W/2,68,16,"#ffe27a");
+    car(cx,py,cw,ch,myCols[myCar],true);
+    if(shield>0){
+      x.strokeStyle="rgba(120,220,255,"+(shield<120?(Math.floor(shield/8)%2?.9:.3):.9)+")";
+      x.lineWidth=4;x.beginPath();x.arc(cx,py,ch*.62,0,7);x.stroke();
+    }
   }
+  if(flash>0){x.fillStyle="rgba(255,255,255,"+flash/15+")";x.fillRect(0,0,W,H);flash--}
+
+  /* HUD */
+  if(state==="play"||state==="over"){
+    txt("Score: "+Math.floor(score),16,40,22,"#fff","left");
+    txt("Best: "+best,16,66,16,"#ffe27a","left");
+    txt("🪙 "+coins,W/2,40,22,"#ffe27a");
+    txt(Math.floor(speed*12)+" km/h",W/2,66,15,"#fff");
+    if(shield>0)txt("🛡️ "+Math.ceil(shield/60)+"s",16,92,16,"#9fe8ff","left");
+    if(slow>0)txt("🐢 "+Math.ceil(slow/60)+"s",16,116,16,"#b9f6ca","left");
+  }
+  emo(muted?"🔇":"🔊",W-32,32,26);
+
+  /* START SCREEN */
   if(state==="start"){
-    x.fillStyle="#000a";x.fillRect(0,0,W,H);
-    txt("🏎️ Turbo Racer",W/2,H/2-60,38,"#ffe27a");
-    txt("Screen ke left ya right side tap karo",W/2,H/2-10,17);
-    txt("Gaadiyon se bacho, speed badhti jayegi",W/2,H/2+18,17);
-    txt("Shuru karne ke liye tap karo",W/2,H/2+75,20,"#7CFC9A");
+    x.fillStyle="#000b";x.fillRect(0,0,W,H);
+    txt("🏎️ Turbo Racer",W/2,H/2-150,38,"#ffe27a");
+    txt("Apni gaadi chuno",W/2,H/2-105,18);
+    const sw=rw/4;
+    for(let i=0;i<4;i++){
+      const ax=lx+sw*(i+.5),ay=H/2-10;
+      if(i===myCar){x.strokeStyle="#ffe27a";x.lineWidth=3;rr(ax-sw/2+4,ay-66,sw-8,132,12);x.stroke()}
+      car(ax,ay,32,64,myCols[i],true);
+      txt(names[i],ax,ay+60,13,i===myCar?"#ffe27a":"#ccc");
+    }
+    const s=startBtn();
+    x.fillStyle="#2e9e4f";rr(s.a,s.b,s.w,s.h,28);x.fill();
+    txt("▶ Shuru karo",W/2,s.b+36,24);
+    txt("Best: "+best+"    Total coins: 🪙 "+totalCoins,W/2,H/2+195,16,"#ffe27a");
+    txt("Left/right side tap karke lane badlo",W/2,H/2+225,14,"#ccc");
   }
+
+  /* GAME OVER */
   if(state==="over"){
     x.fillStyle="#000a";x.fillRect(0,0,W,H);
-    txt("Crash! 💥",W/2,H/2-50,40,"#ff6b6b");
-    txt("Score: "+Math.floor(score)+"   Best: "+best,W/2,H/2,22);
-    txt("Dobara khelne ke liye tap karo",W/2,H/2+50,18,"#7CFC9A");
+    txt("Crash! 💥",W/2,H/2-70,40,"#ff6b6b");
+    txt("Score: "+Math.floor(score),W/2,H/2-20,26);
+    txt("🪙 Coins: "+coins+"    Best: "+best,W/2,H/2+20,20,"#ffe27a");
+    if(newBest)txt("🎉 Naya High Score!",W/2,H/2+60,22,"#7CFC9A");
+    txt("Menu ke liye tap karo",W/2,H/2+110,18,"#7CFC9A");
   }
   requestAnimationFrame(loop);
 }
